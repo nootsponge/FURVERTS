@@ -159,6 +159,7 @@ static void note(const char* s){ // every alert starts with the name
 }
 #include "regions/menu.h"
 #include "regions/live.h"
+#include "setup.h"
 #include "regions/face.h"
 #include "look.h"
 static bool studioBusy(){return busy||active||stopping||pending||g_outfitSaved;}
@@ -751,10 +752,13 @@ static void normalizeLegacy(Suit& suit){
 }
 static void studioTick(){
     if(!g_api)return;
-    if(furpack::initial && ready()){
+    const bool filesReady=setup::tick();
+    if(furpack::initial && ready() && filesReady){
         furpack::queue((void*)3);
         if(furpack::working)furpack::initial=false;
     }
+    // New files: put the faces in place now, so one restart is enough for live face paint.
+    else if(setup::made && !furpack::initial && !furpack::working){setup::made=false;furpack::queue((void*)1);}
     refresh=false;
     if(busy)return;
     auto now=GetTickCount64();
@@ -800,9 +804,20 @@ static void queueSlot(bool save,bool wear=false,OutfitName label={}){
     slotBusy=g_api->post_job(g_api->context,"Wardrobe slot",slotJob,(void*)intptr_t(slot+(save?4:0)))==KEROSENE_OK;
     if(!slotBusy){slotWear=false;g_api->notify(g_api->context,"FURVERTS: queue full");}
 }
+#include "police.h"
+static void policeTick(){
+    const auto now=GetTickCount64();
+    if(!ready()||!g_resolveEntity||now<police::nextLook)return;
+    uint32_t handle=0;
+    const Entity him=playerNow();
+    if(him.valid()){
+        alignas(16) uint64_t ref[2]={him.a,him.b};
+        __try{if(auto p=g_resolveEntity(ref))handle=*(const uint32_t*)(p+kEcsOff);}__except(EXCEPTION_EXECUTE_HANDLER){handle=0;}
+    }
+    police::tick(handle,now);
+}
 #include "screen.h"
-// Kerosene's Furry page keeps only the way in. Since 0.13.0 the Studio is the whole editor (the old
-// list pages, research tools and Try buttons are gone from the menu).
+// Kerosene's page keeps only the way in. The drawn screen is the whole editor.
 static void studioMenu(const KeroseneApiV1* a,void* c,KeroMenu page){
     draft=applied=basic(0);slot=0;slotBusy=slotWear=false;nextCheck=0;furpack::reset();
     forgetLook();loadLook();startAutosave();loadHair();

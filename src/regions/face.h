@@ -138,8 +138,8 @@ static bool smallCache(){
     return n&&n<sizeof v&&v[0]>='0'&&v[0]<='9'&&atoi(v)<=4;
 }
 // VODKA reads that limit once, when it first keeps a texture, long after plugins load. So with a painted head
-// installed Furry asks for 0 (keep none) as the plugin loads. A value from the launcher is left alone.
-// Only Furry's own process environment: no VODKA file or memory is changed.
+// installed FURVERTS asks for 0 (keep none) as the plugin loads. A value from the launcher is left alone.
+// Only the game's own process environment: no VODKA file or memory is changed.
 static bool ownLimit=false;
 static bool askSmallCache(const wchar_t* folder){
     wchar_t v[4];
@@ -148,19 +148,26 @@ static bool askSmallCache(const wchar_t* folder){
     bool painted=false;
     for(auto name:{L"Mascot",L"Chase"}){
         wchar_t file[1200];
-        if(swprintf(file,1200,L"%ls\\mods\\textures\\lee.furry\\%ls.dgtex",folder,name)>0)
+        if(swprintf(file,1200,L"%ls\\mods\\textures\\furverts\\%ls.dgtex",folder,name)>0)
             painted|=GetFileAttributesW(file)!=INVALID_FILE_ATTRIBUTES;
     }
     return painted&&SetEnvironmentVariableW(L"LARP_KEPT_MIPS_MB",L"0");
 }
 #ifndef FURRY_SIM
+static wchar_t hostFolder[1024]; // set only inside vodka.exe
 static const struct AtLoad{
     AtLoad(){
         wchar_t path[1024]{};
         DWORD n=GetModuleFileNameW(nullptr,path,1024);
         auto* cut=n&&n<1024?wcsrchr(path,L'\\'):nullptr;
         if(!cut||_wcsicmp(cut+1,L"vodka.exe"))return;
-        *cut=0;ownLimit=askSmallCache(path);
+        *cut=0;
+        wchar_t self[1024]{};HMODULE me=nullptr;
+        if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCWSTR)&askSmallCache,&me))
+            GetModuleFileNameW(me,self,1023);
+        setup::atLoad(path,self);
+        wcscpy_s(hostFolder,path);
+        if(!setup::oldCopy)ownLimit=askSmallCache(path);
     }
 } atLoad;
 #endif

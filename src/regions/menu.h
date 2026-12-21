@@ -38,7 +38,7 @@ static void run(void* arg){
         Path host(path),data=fs::u8path(g_logDir);
         auto base=host.parent_path();
         if(_wcsicmp(host.filename().c_str(),L"vodka.exe")||
-            !fs::equivalent(data,base/"plugins/Kerosene/addons/lee.furry"))throw "Check VODKA plugin folder";
+            !fs::equivalent(data,base/"plugins/Kerosene/addons/furverts"))throw "Check VODKA plugin folder";
         if(mode>=2){
             auto state=loadState(data/"regions-v1.dat");
             design=saved=state.plan;refresh=true;
@@ -59,7 +59,7 @@ static void run(void* arg){
             bool setup=false;
             for(int h=0;h<2;h++)setup|=faceAtLaunch[h]==Digest{};
             if(!mode)note("FURVERTS: pack removed. Restart VODKA.");
-            else if(static bool told=false;setup&&!told){told=true;note("FURVERTS: restart VODKA once to load both faces.");}
+            else if(static bool told=false;setup&&!told){told=true;note("FURVERTS: ready. Restart the game once so face paint can change live.");}
         }
     }catch(const char* err){note(err);}
     catch(const std::exception& err){writeLog(err.what());note("FURVERTS: colour files could not be saved.");}

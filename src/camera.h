@@ -220,7 +220,7 @@ static void tick(double dt,Shot want){
     }
     Body3 b{};
     if(!body(b)){stop();retryAt=t+1000;return;}
-    // Pose. Asked again now and then, so it also ends by itself if Furry stops without cleaning up.
+    // Pose. Asked again now and then, so it also ends by itself if FURVERTS stops without cleaning up.
     if(want==Feet&&dry()){
         // Straight into the pose: the game's own lie-down move takes 4.5 s. That one only if the short way does not take.
         if(!lying){lying=1;standing=false;poseAt=t;lieDown(FALSE);}

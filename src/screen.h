@@ -1,11 +1,11 @@
 #pragma once
 #include "vise.h" // VISE public C ABI (letilav0/VISE, MIT)
-// Furry Studio: a drawn editor screen (Kerosene addon API 1.3: HUD widget, hotkey, input capture).
+// The FURVERTS screen: a drawn editor screen (Kerosene addon API 1.3: HUD widget, hotkey, input capture).
 // It edits the same draft, applied suit and slots as the Custom wardrobe pages, which stay as the
 // fallback on older Kerosene. Rails: Home > Part > Picker, plus Saved presets. Everything shows live and saves itself.
 // A part page lists every section for that part (look, live colours, face paint, fur strands) under
 // headers, and every colour row opens the same picker.
-// Swatch colours come from palette-vibrant.bin, written on this machine by palette.py. Nothing from
+// Swatch colours come from palette-vibrant.bin, written on this machine by setup.h. Nothing from
 // the game is compiled in: without the file the picker shows numbered grey swatches.
 #include "camera.h"
 namespace screen {
@@ -723,7 +723,7 @@ static void drawPicker(Painter& P,float& y){
     char text[128],name[96];
     snprintf(text,sizeof text,"Page %d / %d  -  %s  -  %d colours",pages?page+1:0,pages,groupNames[ui.group],listCount);
     P.text(18,y+10,text,15,kDim,KEROSENE_TEXT_MIDDLE);
-    if(ui.kind==PZone&&!paletteLoaded)P.text(kWidth-18,y+10,"No palette file: run palette.py",14,kWarn,KEROSENE_TEXT_RIGHT|KEROSENE_TEXT_MIDDLE);
+    if(ui.kind==PZone&&!paletteLoaded)P.text(kWidth-18,y+10,setup::settled()?"Colours missing: see the guide":"Reading colours...",14,kWarn,KEROSENE_TEXT_RIGHT|KEROSENE_TEXT_MIDDLE);
     y+=26;
     auto line=[&](const char* what,int v,bool lit){
         colourChip(P,18,y,22,ui.kind,v,ui.part);
@@ -819,7 +819,7 @@ static void VISE_CALL viseDraw(void*,const vise_draw_api_v1* d){
     p.base=h>1?h:13.f;
     paint(p);
 }
-// Called from vise_plugin_init when VISE loads Furry.asi.
+// Called from vise_plugin_init when VISE loads FURVERTS.asi.
 static bool viseInit(const vise_host_api_v1* h){
     if(!h || h->abi_major!=VISE_ABI_MAJOR || h->abi_minor<4 ||
        h->size<offsetof(vise_host_api_v1,unregister_hud)+sizeof(h->unregister_hud))return false;

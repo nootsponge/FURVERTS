@@ -1,7 +1,7 @@
 @echo off
-rem Furry Kerosene addon - build.bat
+rem FURVERTS - build.bat
 rem Double-click (or run from an x64 Native Tools Command Prompt).
-rem Builds Furry.asi next to this file. Then copy it to the VODKA plugins folder
+rem Needs Visual Studio C++ and Rust. Builds FURVERTS.asi next to this file. Then copy it to the VODKA plugins folder
 rem beside Kerosene.asi: %%LOCALAPPDATA%%\VODKA\plugins\
 setlocal
 cd /d "%~dp0"
@@ -50,20 +50,31 @@ lib /nologo /machine:x64 /def:"%VHSDK%\ViceHook.def" /out:ViceHook.lib >nul || g
 set "VHLIBDIR=%CD%"
 :have_lib
 
+rem The first-start setup (prepare\), a Rust library that reads the player's own game.
+where cargo >nul 2>&1 || set "PATH=%PATH%;%USERPROFILE%\.cargo\bin"
+where cargo >nul 2>&1 || (echo Rust not found. Get it from https://rustup.rs & goto fail)
+set "CARGO_TARGET_DIR=%CD%\.tools\rust"
+rem No folder names of this PC in the finished file.
+set "RUSTFLAGS=-C target-feature=+crt-static --remap-path-prefix=%USERPROFILE%=~ --remap-path-prefix=%CD%=."
+cargo build --release --quiet --lib --manifest-path prepare\Cargo.toml || goto fail
+set "SETUPLIB=%CARGO_TARGET_DIR%\release\furverts_prepare.lib"
+set "SETUPLIBS=ntdll.lib userenv.lib ws2_32.lib dbghelp.lib synchronization.lib"
+
 if /i "%~1"=="--test" (
-    cl /nologo /std:c++17 /O2 /EHsc /MT /utf-8 /D_CRT_SECURE_NO_WARNINGS /I"%KEROINC%" /I"%VHSDK%\inc" studio_test.cpp user32.lib || goto fail
+    cl /nologo /std:c++17 /O2 /EHsc /MT /utf-8 /D_CRT_SECURE_NO_WARNINGS /I"%KEROINC%" /I"%VHSDK%\inc" studio_test.cpp user32.lib "%SETUPLIB%" %SETUPLIBS% || goto fail
     .\studio_test.exe || goto fail
     del studio_test.obj studio_test.exe studio_test.exp studio_test.lib ViceHook.exp ViceHook.lib 2>nul
     goto done
 )
+rc /nologo furverts.rc || goto fail
 cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /D_CRT_SECURE_NO_WARNINGS ^
    /I"%KEROINC%" /I"%VHSDK%\inc" ^
-   furry.cpp /Fe:Furry.asi /link /NOLOGO /LIBPATH:"%VHLIBDIR%" ViceHook.lib user32.lib
+   furverts.cpp furverts.res /Fe:FURVERTS.asi /link /NOLOGO /LIBPATH:"%VHLIBDIR%" ViceHook.lib user32.lib "%SETUPLIB%" %SETUPLIBS%
 if errorlevel 1 goto fail
 
-del furry.obj Furry.exp Furry.lib ViceHook.lib ViceHook.exp 2>nul
+del furverts.obj furverts.res FURVERTS.exp FURVERTS.lib ViceHook.lib ViceHook.exp 2>nul
 echo.
-echo Built Furry.asi
+echo Built FURVERTS.asi
 echo Copy it to: %%LOCALAPPDATA%%\VODKA\plugins\
 goto done
 

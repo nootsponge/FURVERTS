@@ -1,0 +1,21 @@
+[package]
+name = "furverts-prepare"
+version = "1.2.1"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "Reads the suit colours and face textures from the player's own game for FURVERTS"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+vicerpf-core = "0.9.4"
+flate2 = "1"
+bcdec_rs = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

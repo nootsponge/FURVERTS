@@ -15,9 +15,9 @@ static const Asset assets[]={
     {"strand-s.bin","platform/packs/base/models/metapeds_s.zmt","1284EE5C5CF7EC8C21CB060651AD519F82B5B1B3E3B4F731E93DAA507AF6263C"},
     {"strand-b.bin","platform/packs/base/models/metapeds_b.zmt","AC9F23A8C0DF31A32AA197FB1DD01F3668D4D4FF502667B72108E533A043A5EC"},
     {"materials.bin","platform/data/pedgarmentpresets_v2.zmt","8BF1C4DACF99E037A7D5E457FE19F2999CD67D1CC6CCC3BFAABF21D66EF60B46"},
-    {"face-0.bin","textures/lee.furry/Mascot.dgtex","6CA2C193E9186D96C7BCD60662041B7BD00D9ECF13E2BDA518AFB4EB8CF9B619"},
-    {"face-1.bin","textures/lee.furry/Chase.dgtex","B83C749DB639D6815D39F6957B21066F90031E4DF6F0C336EA185E9D5F457E10"},
-    {"face-2.bin","textures/lee.furry/Apex.dgtex","09F9F5E9833BED360351F3B1401284A4FF54B81FDA4326F41025E6C94C5DAF4F"}
+    {"face-0.bin","textures/furverts/Mascot.dgtex","6CA2C193E9186D96C7BCD60662041B7BD00D9ECF13E2BDA518AFB4EB8CF9B619"},
+    {"face-1.bin","textures/furverts/Chase.dgtex","B83C749DB639D6815D39F6957B21066F90031E4DF6F0C336EA185E9D5F457E10"},
+    {"face-2.bin","textures/furverts/Apex.dgtex","09F9F5E9833BED360351F3B1401284A4FF54B81FDA4326F41025E6C94C5DAF4F"}
 };
 using Digest=std::array<uint8_t,32>;
 static Digest digest(const Bytes& b){
@@ -88,7 +88,7 @@ struct Change {
 // Build all outputs before committing. No foreign or modified override may
 // be replaced. Keep old files until the final receipt is installed.
 static void publish(const Path& data,const Path& mods,const Plan& p,bool clearing){
-    if(!valid(p)||!ready())throw "Unsupported game or bad settings";
+    if(!valid(p)||!(atStart||ready()))throw "Unsupported game or bad settings";
     Path receipt=data/"regions-v1.dat";
     noLinks(receipt);
     State old=loadState(receipt),next{};next.plan=p;
@@ -122,9 +122,9 @@ static void publish(const Path& data,const Path& mods,const Plan& p,bool clearin
                 writeNew(e.temp,file);e.staged=true;
                 if(digest(read(e.temp))!=digest(file))throw "Export readback failed";
             }
-            WAIT(0);
+            breathe();
         }
-        if(!ready()||(!clearing&&!enabled))throw "Export cancelled";
+        if(!(atStart||ready())||(!clearing&&!enabled))throw "Export cancelled";
         for(auto& e:edits)if(!e.target.empty()){
             if(e.previous!=Digest{}){
                 if(digest(read(e.target))!=e.previous||!MoveFileW(e.target.c_str(),e.old.c_str()))

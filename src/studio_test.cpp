@@ -75,7 +75,7 @@ static SIZE_T countedQuery(const void* p,PMEMORY_BASIC_INFORMATION info,SIZE_T n
     queries++;return VirtualQuery(p,info,n);
 }
 #define VirtualQuery countedQuery
-#include "furry.cpp"
+#include "furverts.cpp"
 #undef VirtualQuery
 static void wardrobeLoses(){if(simOutfit&&simOutfit!=kUnsavedOutfit)outfitEdits++;}
 static void replaceTestPiece(uint32_t item){
@@ -105,7 +105,7 @@ static void testPack(){
     using namespace furpack;
     Path data=".tools";
     if(!fs::exists(data/"regions-080/face-0.bin")){
-        puts("SKIP - run prepare.py to generate the optional VISE templates");return;
+        puts("SKIP - the files from setup are missing");return;
     }
     auto tmp=fs::absolute(data/("sim-pack-"+std::to_string(GetCurrentProcessId())));
     assert(fs::create_directory(tmp));
@@ -250,7 +250,7 @@ static void testFaces(){
     SetEnvironmentVariableA("LARP_KEPT_MIPS_MB","512");assert(!faceLive::smallCache());
     {
         namespace fs=std::filesystem;
-        auto root=fs::absolute(".tools/keep-test"),pack=root/"mods/textures/lee.furry";
+        auto root=fs::absolute(".tools/keep-test"),pack=root/"mods/textures/furverts";
         fs::remove_all(root);
         assert(!faceLive::askSmallCache(root.c_str()));                    // the launcher's value stays
         SetEnvironmentVariableA("LARP_KEPT_MIPS_MB",nullptr);
@@ -698,6 +698,212 @@ static void testHair(){
     memcpy(g_logDir,keep,sizeof keep);
     puts("PASS - hair: hidden under the suit head, never bald, style and colour back after Take Off, a failure or a crash");
 }
+// A small copy of the game's tables: his live look, the three areas in his crime record and two search records.
+// The first start, on folders of its own. FURVERTS_GAME=<game folder> also makes the real files and compares them.
+static void testSetup(){
+    namespace fs=std::filesystem;
+    const auto root=fs::absolute(".tools/setup-test"),addons=root/"plugins/Kerosene/addons",faces=root/"mods/textures";
+    auto write=[](const fs::path& p,const char* text){fs::create_directories(p.parent_path());auto f=_wfopen(p.c_str(),L"wb");assert(f);fputs(text,f);fclose(f);};
+    auto text=[](const fs::path& p){std::string s;if(auto f=_wfopen(p.c_str(),L"rb")){char b[64];s.assign(b,fread(b,1,64,f));fclose(f);}return s;};
+    auto old=[&]{
+        fs::remove_all(root);
+        write(addons/"someone.furry/look-v1.dat","look");write(addons/"someone.furry/regions-080/face-0.bin","f");
+        write(faces/"someone.furry/Chase.dgtex","chase");write(addons/"other.mod/look-v1.dat","not ours");write(faces/"other/a.dgtex","a");
+    };
+    const auto self=(root/"plugins/FURVERTS.asi").wstring();
+    // Upgrade: everything moves, nothing else is touched. The second start has nothing to do.
+    old();setup::atLoad(root.wstring(),self);
+    assert(!setup::oldCopy&&text(addons/"furverts/look-v1.dat")=="look"&&text(faces/"furverts/Chase.dgtex")=="chase");
+    assert(fs::exists(addons/"furverts/regions-080/face-0.bin")&&!fs::exists(addons/"someone.furry")&&!fs::exists(faces/"someone.furry"));
+    assert(text(addons/"other.mod/look-v1.dat")=="not ours"&&fs::exists(faces/"other/a.dgtex"));
+    assert(!setup::carryOver(root.wstring())&&text(addons/"furverts/look-v1.dat")=="look");
+    // An empty new folder is no obstacle, one with looks in it is: then neither folder moves.
+    old();fs::create_directories(addons/"furverts");assert(setup::carryOver(root.wstring())&&text(addons/"furverts/look-v1.dat")=="look");
+    old();write(addons/"furverts/look-v1.dat","new");assert(!setup::carryOver(root.wstring()));
+    assert(text(addons/"furverts/look-v1.dat")=="new"&&fs::exists(faces/"someone.furry/Chase.dgtex")&&!fs::exists(faces/"furverts"));
+    // The old mod file next to the new one: nothing moves until it is gone.
+    old();write(root/"plugins/Furry.asi","x");setup::atLoad(root.wstring(),self);assert(setup::oldCopy&&fs::exists(addons/"someone.furry"));
+    setup::atLoad(root.wstring(),(root/"plugins/.vise-hot/Furry.3.1234.asi").wstring());assert(!setup::oldCopy); // only renamed, not two files
+    // A folder that isn't ours, and a new PC.
+    fs::remove_all(root);write(addons/"cat.furry/readme.txt","x");assert(!setup::carryOver(root.wstring()));
+    fs::remove_all(root);assert(!setup::carryOver(root.wstring()));setup::oldCopy=false;
+    // The game folder: from the command line, with spaces, then the text file. Never a folder without the game.
+    const auto game=root/"My Games/GTA VI";write(game/"game_scarlett_master.exe","x");const auto data=addons/"furverts";fs::create_directories(data);
+    std::wstring found;const auto exe=(game/"game_scarlett_master.exe").wstring();
+    assert(setup::findGame((L"\"C:\\x\\vodka.exe\" run \""+exe+L"\" --execute --console series-s").c_str(),data.wstring(),found)&&found==game.wstring());
+    found.clear();SetEnvironmentVariableW(L"LARP_GAME_DIR",nullptr);assert(!setup::findGame(L"vodka.exe run C:\\nowhere\\game.exe",data.wstring(),found)&&found.empty());
+    SetEnvironmentVariableW(L"LARP_GAME_DIR",game.c_str());assert(setup::findGame(L"vodka.exe",data.wstring(),found)&&found==game.wstring());
+    SetEnvironmentVariableW(L"LARP_GAME_DIR",nullptr);found.clear();
+    write(data/"game-folder.txt",("\xEF\xBB\xBF\""+game.u8string()+"\"\r\n").c_str());assert(setup::findGame(L"vodka.exe",data.wstring(),found)&&found==game.wstring());
+    // A game that can't be read says why, leaves no half-made palette, and is tried again next time.
+    assert(!setup::complete(data)&&setup::make(L"vodka.exe",data.wstring())==setup::Failed&&setup::reason[0]&&!fs::exists(data/"palette-vibrant.bin"));
+    fs::remove(data/"game-folder.txt");assert(setup::make(L"vodka.exe",data.wstring())==setup::Failed&&strstr(setup::reason,"not found"));
+    if(const wchar_t* real=_wgetenv(L"FURVERTS_GAME")){
+        fs::remove_all(root);fs::create_directories(data);
+        const auto from=GetTickCount64();
+        const int got=setup::make((L"vodka.exe run \""+std::wstring(real)+L"\\game_scarlett_master.exe\"").c_str(),data.wstring());
+        if(got!=setup::Done)puts(setup::reason);
+        assert(got==setup::Done&&setup::made&&setup::complete(data));
+        printf("Files made from the game in %.1f s\n",(GetTickCount64()-from)/1000.0);
+        assert(furpack::read(data/"palette-vibrant.bin")==furpack::read(".tools/palette-vibrant.bin"));
+        assert(setup::make(L"vodka.exe",data.wstring())==setup::Done); // nothing to do the second time
+        // One damaged file is made again.
+        write(data/"regions-080/face-1.bin","broken");assert(!setup::complete(data));
+        assert(setup::make((L"vodka.exe run \""+std::wstring(real)+L"\"").c_str(),data.wstring())==setup::Done&&setup::complete(data));
+        setup::made=false;
+        // The very first start, before the faces are listed: files, both faces and the receipt, no restart left to ask for.
+        fs::remove_all(root);setup::state=setup::Idle;version=0;enabled=true; // ViceHook does not know the game yet
+        const auto line=L"vodka.exe run \""+std::wstring(real)+L"\\game_scarlett_master.exe\"";
+        assert(!setup::firstStart(root.wstring(),line.c_str())&&!fs::exists(addons)); // no Kerosene here
+        write(root/"plugins/Kerosene.asi","k");
+        waitCount=0;const auto t0=GetTickCount64();assert(setup::firstStart(root.wstring(),line.c_str())&&setup::state==setup::Done&&!waitCount);
+        printf("First start took %.1f s\n",(GetTickCount64()-t0)/1000.0);
+        version=kExpectedBuild;
+        const auto receipt=furpack::loadState(data/"regions-v1.dat");
+        for(int h=0;h<2;h++){
+            const auto file=furpack::read(root/"mods"/furpack::assets[6+h].target);
+            assert(furpack::digest(file)==receipt.owned[6+h]&&file==furpack::makeAsset(data/"regions-080",6+h,{}));
+        }
+        assert(!fs::exists(root/"mods/platform")&&!furpack::atStart&&!setup::making&&!setup::made);
+        setup::state=setup::Idle;assert(!setup::firstStart(root.wstring(),line.c_str())&&setup::state==setup::Idle); // only once
+        // Something in the way: nothing half-made that would block the normal way.
+        fs::remove_all(root);write(root/"plugins/Kerosene.asi","k");
+        assert(!setup::firstStart(root.wstring(),L"vodka.exe run C:\\nowhere")&&setup::state==setup::Idle&&!fs::exists(data/"regions-v1.dat"));
+        setup::state=setup::Done;
+    }
+    fs::remove_all(root);setup::making=false;setup::reason[0]=0;
+    puts("PASS - setup: older files carried over, two copies refused, game folder found, failures explained");
+}
+static void testPolice(){
+    using namespace police;
+    const uint32_t handle=0x60007;
+    auto img=(uint8_t*)VirtualAlloc(nullptr,0xABD0000,MEM_RESERVE,PAGE_NOACCESS);
+    assert(img&&VirtualAlloc(img+0xABB0000,0x20000,MEM_COMMIT,PAGE_READWRITE));
+    auto heap=(uint8_t*)VirtualAlloc(nullptr,0x40000,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);assert(heap);
+    size_t used=0x1000;
+    auto room=[&](size_t n){auto p=heap+used;used+=(n+63)&~size_t(63);assert(used<0x40000);return p;};
+    auto put=[](void* at,auto v){memcpy(at,&v,sizeof v);};
+    auto table=[&](uint8_t* t,uint32_t stride){
+        auto index=room(16*stride*2),pools=room(stride*16);memset(index,0xff,16*stride*2);
+        put(t+0x14,stride);put(t+0x20,index);put(t+0x30,pools);return t;
+    };
+    auto store=[&](uint8_t* t,uint32_t col,uint32_t size,uint32_t handle=0x60007){ // the entity's part is number 1 in this pool
+        auto index=*(uint8_t**)(t+0x20),pools=*(uint8_t**)(t+0x30);auto pool=room(size*2);
+        put(index+2*((handle&0x1ffff)*dword(uintptr_t(t+0x14))+col),uint16_t(1));
+        put(pools+col*16,pool);put(pools+col*16+8,uint64_t(size));return pool+size;
+    };
+    auto types=table(img+0xABBF3B0+3*0x238,20),players=table(img+0xABBEEB8,0x50);
+    types[0x63]=4;types[0x6D]=9;
+    auto look=store(types,4,0x200)+0xE0,heat=store(types,9,0x100),crimes=store(players,0x4A,0x6000);
+    auto map=[&](uint8_t* at,uint8_t* value,uint32_t key=0){ // one entry, in the second group
+        auto d=room(0x220);memset(d,0x80,16);memset(d+0x110,0x80,16);d[0x110+5]=0x21;
+        put(at,uint32_t(2));put(at+8,d);put(d+0x110+16+5*16,key);put(d+0x110+16+5*16+8,value);
+    };
+    auto areas=room(16),list=room(16),records=room(16);
+    uint8_t* record[2]={room(0x200),room(0x200)};
+    map(heat+0x58,areas);map(areas,list);
+    put(list+4,uint32_t(2));put(list+8,records);
+    for(int i=0;i<2;i++){put(records+i*8,record[i]);put(record[i],uint32_t(1));put(record[i]+4,uint32_t(1));}
+    auto person=[](uint32_t hair,uint32_t mask,uint32_t top,uint32_t trousers,uint32_t flags){
+        Desc d{};d.w[0]=hair;d.w[1]=0x6BFBDC1A;d.w[6]=mask;d.w[7]=mask?0x44E21C90:0;d.w[8]=top;d.w[9]=trousers;
+        d.w[11]=0x18D5FA97;d.w[12]=flags|1;d.w[13]=top^5;d.w[18]=hair^9;d.w[22]=77;return d;
+    };
+    const Desc suit=person(0,kChase[1].item,kChase[0].item,0,0x01010100),street=person(0xAE3D0233,0,0xAF37AC21,0x1915B216,0),
+        other=person(0xAE3D0233,0,0x1234,0x5678,0),bare=person(0,0,0,0,0);
+    auto wear=[&](const Desc& d){memcpy(look,&d,sizeof d);};
+    auto know=[&](uint8_t* at,Desc d,uint32_t time){d.w[22]=time;d.w[23]=0x00010001;d.w[11]=0xA00FC1E4;memcpy(at,&d,sizeof d);};
+    auto copy=[](const uint8_t* at){Desc d;memcpy(&d,at,sizeof d);return d;};
+    auto area=[&](int i){return crimes+0x56F0+i*0x1E0+0x20;};
+    ULONGLONG t=1000000;
+    auto run=[&](int ms){int n=0;for(int k=0;k<ms;k+=100){t+=100;n+=tick(handle,t);}return n;};
+    auto knows=[&](const uint8_t* at,const Desc& d){return sameFace(d,copy(at))&&sameClothes(d,copy(at));};
+    auto knowsAny=[&](const uint8_t* at,const Desc& d){return sameFace(d,copy(at))||sameClothes(d,copy(at));};
+    uint8_t* const all[]={area(0),record[0]+0x10,record[1]+0x10};
+    auto spot=[&](const Desc& d,uint32_t time){for(auto p:all)know(p,d,time);};
+    auto clear=[&]{for(auto p:{area(0),area(1),area(2),record[0]+0x10,record[1]+0x10})memset(p,0,0x60);};
+    simBase=uintptr_t(img);forget();
+    uintptr_t at[kMaxKnown];assert(known(handle,at)==5);
+    const Desc chase=suit,mascot=person(0,kMascot[1].item,kMascot[0].item,0,0x01010100);
+    // The story: a crime in the suit, then out of it. Clothes they never saw hide him.
+    wear(suit);spot(suit,11);assert(run(3000)==0);
+    wear(street);assert(run(3000)==0);for(auto p:all)assert(!knowsAny(p,street));
+    // They spot him in those. Out of sight the suit goes back on: they know it, everywhere they keep him.
+    spot(street,12);assert(run(1000)==0);
+    wear(bare);run(1000);
+    wear(suit);assert(run(1000)==3&&run(3000)==0);for(auto p:all)assert(knows(p,chase));
+    // Weapon, time and "known" are not touched, and the look is exactly what they had written down.
+    for(auto p:all){
+        auto d=copy(p);assert(d.w[11]==0xA00FC1E4&&d.w[12]==0x01010101&&d.w[22]==12&&d.w[23]==0x00010001);
+        assert(d.w[7]==suit.w[7]&&d.w[13]==suit.w[13]&&d.w[18]==suit.w[18]);
+    }
+    // And back again, as often as he likes.
+    for(int k=0;k<3;k++){
+        wear(street);assert(run(1000)==3);for(auto p:all)assert(knows(p,street)&&copy(p).w[12]==1);
+        wear(suit);assert(run(1000)==3);for(auto p:all)assert(knows(p,suit));
+    }
+    // Other clothes were never seen, but his bare face was. With a hat and glasses nothing gives him away.
+    Desc hidden=other;hidden.w[2]=0x51;hidden.w[4]=0x52;hidden.w[12]=0x01010001;
+    wear(hidden);assert(run(3000)==0);for(auto p:all)assert(!knowsAny(p,hidden));
+    wear(other);assert(run(3000)==3);for(auto p:all)assert(sameFace(other,copy(p))&&!sameClothes(other,copy(p)));
+    // Nor was the other suit.
+    wear(mascot);assert(run(3000)==0);for(auto p:all)assert(!sameClothes(mascot,copy(p)));
+    // Until they are. Then all of them are known.
+    spot(mascot,13);run(1000);wear(other);run(500);spot(other,14);run(1000);
+    for(auto look:{suit,street,mascot,other}){wear(look);run(1000);for(auto p:all)assert(knows(p,look));}
+    // A chase in the suit, stars lost, then the search only holds the last look: the suit is still remembered.
+    clear();run(11000);assert(!faces.n&&!outfits.n);
+    wear(suit);know(area(0),suit,20);run(1000);wear(street);know(area(0),street,21);run(1000);
+    memset(area(0),0,0x60);run(3000);know(record[0]+0x10,street,22);know(record[1]+0x10,street,22);
+    wear(suit);assert(run(1000)==2&&knows(record[0]+0x10,suit)&&knows(record[1]+0x10,suit));
+    assert(!isKnown(copy(area(0)))); // an empty record stays empty
+    // A late report of the street clothes doesn't make them forget the suit.
+    know(record[0]+0x10,street,23);assert(run(500)==1&&knows(record[0]+0x10,suit));
+    // No player for a moment (a cutscene): nothing is forgotten.
+    know(record[0]+0x10,street,24);run(300);
+    for(int k=0;k<200;k++)assert(tick(k%2?0:0x40007,t+=100)==0);
+    know(record[0]+0x10,street,25);assert(run(500)==1&&knows(record[0]+0x10,suit));
+    // Search over: all forgotten, the next case starts clean.
+    clear();run(11000);wear(street);spot(street,30);run(1000);wear(suit);assert(run(3000)==0);
+    for(auto p:all)assert(!sameClothes(suit,copy(p)));
+    // Seen from afar in the suit, clothes only: his face isn't made up.
+    clear();run(11000);wear(suit);know(area(0),suit,31);memset(area(0),0,32);run(500);
+    wear(street);know(area(0),street,32);run(500);wear(suit);run(500);
+    assert(sameClothes(suit,copy(area(0)))&&copy(area(0)).w[0]==street.w[0]&&!copy(area(0)).w[6]);
+    // More looks than there is room for: the oldest go first, nothing breaks.
+    clear();run(11000);for(uint32_t k=0;k<40;k++){know(area(0),person(k+1,0,0x9000+k,0x77,0),33);run(300);}
+    assert(faces.n==kSeen&&outfits.n==kSeen&&outfits.list[kSeen-1].w[8]==0x9000+39);
+    clear();run(11000);
+    // What his car is known by, and only the part about him.
+    {
+        const uint32_t car=0xA0003,him=0x5A0002;auto peds=room(64),marks=room(64),body=room(0x600);
+        put(img+0xABB6918,peds);put(peds,body);put(peds+8,uint32_t(0x200));put(peds+0x28,marks);put(marks+2*4,uint32_t(0x5A1234));
+        put(crimes+8,uintptr_t(body+2*0x200)|3);
+        auto carTypes=table(img+0xABBF3B0+5*0x238,20);carTypes[0x6D]=2;
+        auto seat=store(players,0x47,0x900),seen=store(carTypes,2,0x100,car),vehicle=room(0x100);
+        memset(seat,0,0x900);put(vehicle+0x9C,car);put(seat+0x10,uint32_t(0x20));put(seat+0x898,vehicle);
+        auto carAreas=room(16),carList=room(16),carRecords=room(16),mine=room(0x200);
+        map(carAreas,carList);put(carList+4,uint32_t(1));put(carList+8,carRecords);put(carRecords,mine);put(mine,uint32_t(1));put(mine+4,uint32_t(1));
+        map(seen+0x58,carAreas,him);
+        assert(pedNumber(uintptr_t(body+2*0x200))==him&&known(handle,at)==6);
+        know(mine+0x10,suit,40);wear(suit);run(500);wear(street);know(mine+0x10,street,41);run(500);
+        wear(suit);run(500);assert(knows(mine+0x10,suit));memset(mine+0x10,0,0x60);
+        map(seen+0x58,carAreas,him+1);assert(known(handle,at)==5); // about someone else
+        map(seen+0x58,carAreas,him);put(seat+0x10,uint32_t(0x800));put(seat+0x8E8,vehicle);assert(known(handle,at)==6);
+        put(seat+0x10,uint32_t(0));assert(known(handle,at)==5);put(seat+0x578,vehicle);assert(known(handle,at)==6);
+        put(seat+0x578,uint64_t(0x7ff0000000001234));assert(known(handle,at)==5);put(seat+0x578,uint64_t(0));
+    }
+    // Another character starts clean.
+    clear();run(11000);wear(suit);spot(suit,50);run(500);wear(street);spot(street,51);run(500);
+    assert(outfits.n==2);assert(tick(0x60009,t+=5000)==0&&!outfits.n&&!faces.n);
+    // A broken map and a bad pointer do nothing.
+    put(records,uint8_t(1));put(records+8,uint64_t(0x7ff0000000001234));assert(known(handle,at)<=4);
+    put(heat+0x58,uint32_t(77));assert(known(handle,at)==3);
+    types[0x6D]=0xff;assert(known(handle,at)==3);types[0x63]=0xff;Desc none;assert(!current(handle,none));
+    assert(sizeof(Desc)==0x60);
+    simBase=0;assert(known(handle,at)==0);forget();
+    VirtualFree(img,0,MEM_RELEASE);VirtualFree(heap,0,MEM_RELEASE);
+    puts("PASS - police: every outfit they saw stays known until the search ends, unseen ones hide him, bad data ignored");
+}
 int main(){
     g_ready=true;
     g_resolveEntity=[](const uint64_t*){return uint64_t(ped);};
@@ -1044,6 +1250,8 @@ int main(){
     puts("PASS - cars: enter, idle, exit, seated changes, Take Off, stock and locked Chase and Mascot");
     testLook();
     testCamera();
+    testPolice();
+    testSetup();
     testPack();
     testLive();
 }

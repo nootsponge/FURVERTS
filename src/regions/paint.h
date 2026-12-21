@@ -1,6 +1,9 @@
 #pragma once
 // Addon-owned texture and garment copies for VISE. No live engine pointers here.
 namespace furpack {
+// While plugins load there is no game script to yield to, and ViceHook may not know the game yet.
+static bool atStart=false;
+static void breathe(){if(!atStart)WAIT(0);}
 using Bytes=std::vector<uint8_t>;
 struct Plan { uint8_t face[3][14], strand[2][5]; };
 static_assert(sizeof(Plan)==52);
@@ -119,7 +122,7 @@ static bool texture(Bytes& file,const uint8_t* choices){
     }
     for(int j=1;j<15;j++){if(!counts[j])return false;mean[j]/=counts[j];}
     for(size_t k=0;k<texBytes;k+=8){
-        if(k && !(k%131072))WAIT(0);
+        if(k && !(k%131072))breathe();
         paintBlock(pos+k,mask+2*k,choices,mean);
     }
     file.resize(512+texBytes);return true;
@@ -129,7 +132,7 @@ static bool texture(Bytes& file,const uint8_t* choices){
 static uint32_t psoSum(const Bytes& file){
     uint32_t h=0x3fac7125;
     for(size_t i=0;i<file.size();i++){
-        if(i && !(i%2097152))WAIT(0);
+        if(i && !(i%2097152))breathe();
         size_t left=file.size()-i;
         if(left>12||left<=4)h+=uint32_t(int8_t(file[i]));
         h*=1025;h^=h>>6;
