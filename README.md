@@ -239,6 +239,8 @@ You need Visual Studio with **Desktop development with C++**, and [Rust](https:/
 
 ## Credits
 
+- **ImWeeabooTrash**: creator of FURVERTS
+- **Astra (GPT)**: co-developer of the mod
 - [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT): the menu, the approach and code for reading and dressing characters, and the heat research behind the police memory
 - [ViceHook](https://github.com/0x000NULL/vicehook) (MIT): the script extender
 - [VISE](https://github.com/letilav0/VISE) (MIT): the overlay, and the texture layout code
