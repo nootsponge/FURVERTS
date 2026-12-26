@@ -39,7 +39,7 @@ A live fursuit editor for Jason in Grand Theft Auto VI story mode. Put on the Ma
 |---|---|
 | Game | Grand Theft Auto VI **1.0.2.1** (build 1794606036). On any other version the mod does nothing |
 | [VODKA](https://github.com/skuza-oss/vodka) | made with 0.8.1 |
-| [VISE](https://github.com/letilav0/VISE) | made with 0.9.1 |
+| [VISE](https://github.com/letilav0/VISE) | made with 1.0.1 |
 | [ViceHook](https://github.com/0x000NULL/vicehook) | the script extender Kerosene runs on |
 | [Kerosene](https://github.com/ACDevkit/Kerosene) | **0.14.0 or newer** |
 

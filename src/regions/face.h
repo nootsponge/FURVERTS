@@ -1,5 +1,5 @@
 #pragma once
-// VISE 0.9.1 vise-textures 0.1.0 (MIT, letilav0/VISE, runtime.cpp and planner.hpp).
+// VISE 1.0.1 vise-textures 0.1.0 (MIT, letilav0/VISE, runtime.cpp and planner.hpp).
 // Only replacement pixels in a verified PoolPlan::region. No table, pointer or GPU edits.
 namespace faceLive {
 using furpack::Bytes;
@@ -26,7 +26,7 @@ static bool compatible(HMODULE module){
     auto hash=furpack::digest(furpack::read(path));
     char hex[65];
     for(int k=0;k<32;k++)snprintf(hex+2*k,3,"%02X",hash[k]);
-    if(strcmp(hex,"95CAF1E1C101611A6CBFCA7CBB31BC2A65D29F48F5EB997EFF6A3977D4ECBFED"))return false;
+    if(strcmp(hex,"A4E78B2748675409E13EB57DB6AE6F7FA7EDB0DB0444AB5CFE8E6687CE71A1"))return false;
     verified=module;return true;
 }
 static bool dataSection(Section& out){
@@ -88,7 +88,7 @@ static uintptr_t locate(int h,int* reads=nullptr){
                     auto hit=region.start+offset;
                     if(match&&match!=hit)return 0;
                     match=hit;
-                    // VISE 0.9.1 PoolState::reads is shared by the whole pool.
+                    // VISE 1.0.1 PoolState::reads is shared by the whole pool.
                     if(reads&&privateBuffer(p,276))*reads=*(const volatile int*)(p+272);
                 }
             }
