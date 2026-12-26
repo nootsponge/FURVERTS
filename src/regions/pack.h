@@ -73,7 +73,9 @@ static State loadState(const Path& path){
     if(!valid(current.plan))throw "Bad pack selection";
     return current;
 }
-static void noLinks(Path p){
+static void noLinks(Path p,const Path& base){
+    p.make_preferred();
+    Path boundary=base;boundary.make_preferred();
     while(!p.empty()&&p!=p.root_path()){
         auto flag=GetFileAttributesW(p.c_str());
         if(flag!=INVALID_FILE_ATTRIBUTES && (flag&FILE_ATTRIBUTE_REPARSE_POINT)){
@@ -81,8 +83,10 @@ static void noLinks(Path p){
             message="Linked mod folder: "+p.u8string();
             throw message.c_str();
         }
+        if(!_wcsicmp(p.c_str(),boundary.c_str()))return;
         p=p.parent_path();
     }
+    throw "Invalid mod folder";
 }
 struct Change {
     Path target,temp,old;
@@ -93,8 +97,9 @@ struct Change {
 // be replaced. Keep old files until the final receipt is installed.
 static void publish(const Path& data,const Path& mods,const Plan& p,bool clearing){
     if(!valid(p)||!(atStart||ready()))throw "Unsupported game or bad settings";
+    const Path base=mods.parent_path();
     Path receipt=data/"regions-v1.dat";
-    noLinks(receipt);
+    noLinks(receipt,base);
     State old=loadState(receipt),next{};next.plan=p;
     Change edits[10]{};
     try{
@@ -103,7 +108,7 @@ static void publish(const Path& data,const Path& mods,const Plan& p,bool clearin
             bool add=last||(!clearing&&wanted(p,i));
             if(!last&&!add&&old.owned[i]==Digest{})continue;
             e.target=last?receipt:mods/assets[i].target;
-            noLinks(e.target);
+            noLinks(e.target,base);
             if(fs::exists(e.target)){
                 e.previous=digest(read(e.target));
                 if(!last&&old.owned[i]!=e.previous){

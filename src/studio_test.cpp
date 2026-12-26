@@ -101,6 +101,35 @@ static void gameDresses(int i,uint32_t item,uint32_t cat){
     memcpy(worn[i]+80,&item,4);memcpy(worn[i]+84,&cat,4);g_buildKey(keys[i],item,0,0x44E21C90);
 }
 static void gameWears(int i,const Piece& p){replaceTestPiece(p.item);g_buildKey(keys[i],p.item,0,p.pack);}
+static void testModLinks(){
+    namespace fs=std::filesystem;
+    const auto root=fs::absolute(".tools/link-test-"+std::to_string(GetCurrentProcessId()));
+    const auto real=root/"real",link=root/"link",base=link/"vodka";
+    fs::create_directories(real/"vodka/mods");
+    fs::create_directories(real/"other");
+    constexpr DWORD flags=SYMBOLIC_LINK_FLAG_DIRECTORY|0x2;
+    assert(CreateSymbolicLinkW(link.c_str(),real.c_str(),flags));
+    furpack::noLinks(base/"mods/textures/furverts/face.dgtex",base);
+    furpack::noLinks(base/"mods/textures/face.dgtex",link/"VODKA");
+    bool refused=false;
+    try{furpack::noLinks(base/"mods/textures/face.dgtex",link);}
+    catch(const char* e){refused=strstr(e,"Linked mod folder:")!=nullptr;}
+    assert(refused);
+    const auto inner=base/"mods/linked";
+    assert(CreateSymbolicLinkW(inner.c_str(),(real/"other").c_str(),flags));
+    refused=false;
+    try{furpack::noLinks(inner/"face.dgtex",base);}
+    catch(const char* e){refused=strstr(e,"Linked mod folder:")!=nullptr;}
+    assert(refused);
+    refused=false;
+    try{furpack::noLinks(root/"elsewhere",base);}
+    catch(const char* e){refused=!strcmp(e,"Invalid mod folder");}
+    assert(refused);
+    assert(RemoveDirectoryW(inner.c_str()));
+    assert(RemoveDirectoryW(link.c_str()));
+    fs::remove_all(root);
+    puts("PASS - link checks allow VODKA parent links but reject links inside it");
+}
 static void testPack(){
     using namespace furpack;
     Path data=".tools";
@@ -1259,6 +1288,7 @@ int main(){
     testCamera();
     testPolice();
     testSetup();
+    testModLinks();
     testPack();
     testLive();
 }

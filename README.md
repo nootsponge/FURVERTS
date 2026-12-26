@@ -47,6 +47,8 @@ Install those first and check that Kerosene's menu opens in the game. FURVERTS i
 
 This source also recognizes `vodka-continued.exe` when VODKA Continued uses the same folder layout. Compatibility with VODKA Continued and Proton has not been verified.
 
+On Proton, parent directories outside the VODKA folder may be links or reparse points. FURVERTS still rejects links inside the VODKA folder when writing colour files.
+
 For a build from this repository, open **Actions > Build**, select a successful run, and download the **FURVERTS** artifact. Extract `FURVERTS.asi` from the ZIP before installing it.
 
 ## Install
