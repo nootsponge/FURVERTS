@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
       - name: Select Rust MSVC toolchain
         run: rustup default stable-x86_64-pc-windows-msvc
@@ -27,7 +27,7 @@ jobs:
         run: call src\build.bat --build
 
       - name: Upload FURVERTS.asi
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
           name: FURVERTS
           path: src/FURVERTS.asi
