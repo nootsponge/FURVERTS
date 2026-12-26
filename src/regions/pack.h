@@ -76,7 +76,11 @@ static State loadState(const Path& path){
 static void noLinks(Path p){
     while(!p.empty()&&p!=p.root_path()){
         auto flag=GetFileAttributesW(p.c_str());
-        if(flag!=INVALID_FILE_ATTRIBUTES && (flag&FILE_ATTRIBUTE_REPARSE_POINT))throw "Linked mod folder";
+        if(flag!=INVALID_FILE_ATTRIBUTES && (flag&FILE_ATTRIBUTE_REPARSE_POINT)){
+            static thread_local std::string message;
+            message="Linked mod folder: "+p.u8string();
+            throw message.c_str();
+        }
         p=p.parent_path();
     }
 }
