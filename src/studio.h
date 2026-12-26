@@ -148,6 +148,7 @@ static bool slotIO(int slot,Suit& suit,bool save,furpack::Plan* extras=nullptr,O
 static Suit draft=basic(0),applied=basic(0);
 // Colour editing and live preview are always on in game. The flags stay for the offline checks.
 static bool enabled=true,preview=true,busy=false,stopping=false,active=false,refresh=false;
+static bool autoRecovery=true,recoveryPaused=false;
 static Entity owner{};
 static unsigned pending=0;
 static ULONGLONG due=0,nextCheck=0;
@@ -247,9 +248,13 @@ static void resetTakeOff();
 static void requestRestore(){
     resetTakeOff();
     if(active){lastSuit=applied;canReturn=true;headAway=false;}
-    pending=0;nextCheck=0;stopping=true;refresh=true;
+    pending=0;nextCheck=0;stopping=true;recoveryPaused=false;refresh=true;
     for(auto& p:applied.parts)p.locked&=~1;
     for(auto& p:draft.parts)p.locked&=~1;
+}
+static void KEROSENE_CALL setAutoRecovery(void*,int32_t value){
+    autoRecovery=value!=0;
+    if(autoRecovery&&recoveryPaused)requestRestore();
 }
 static void stopStudio(){
     requestRestore();
@@ -641,6 +646,11 @@ static void studioWorker(void*){
         }
         active=stopping=false;owner={};busy=false;writeLog("Suit off, street clothes back");return;
     }
+    if(recoveryPaused){
+        if(!sameJason()){requestRestore();busy=false;return;}
+        if(!pending){busy=false;return;}
+        recoveryPaused=false;
+    }
     if(!active&&g_outfitSaved){
         const auto now=playerNow();
         const bool jason=jasonGender(now)>=0;
@@ -741,8 +751,15 @@ static void studioWorker(void*){
         if(i==1&&!repair&&refreshFace(target.parts[1],paint))force|=2;
         if(stopping)break;
         if(!equip(i,target.parts[i],colourSkipped,(force>>i&1)!=0)){
-            char message[128];snprintf(message,sizeof message,"FURVERTS: %s failed. Restoring outfit.",piece(i,target.parts[i].source).label);
-            note(message);requestRestore();break;
+            if(stopping){busy=false;return;}
+            char message[160];
+            if(autoRecovery){
+                snprintf(message,sizeof message,"FURVERTS: %s failed. Restoring outfit.",piece(i,target.parts[i].source).label);
+                note(message);requestRestore();break;
+            }
+            pending=0;recoveryPaused=true;
+            snprintf(message,sizeof message,"FURVERTS: %s failed. Use Take off suit to restore.",piece(i,target.parts[i].source).label);
+            note(message);busy=false;return;
         }
         if(i==1&&!repair)confirmFace(target.parts[1],paint);
         if(stopping)break;
@@ -808,7 +825,7 @@ static void studioTick(){
     if(stopping){if(now<nextCheck)return;}
     else if(pending){if(now<due)return;}
     else {
-        if((!active&&!canReturn&&!hairOwed()&&!(g_outfitSaved&&leftTries<5))||now<nextCheck)return;
+        if((!active&&!canReturn&&!hairOwed()&&!(g_outfitSaved&&leftTries<5)&&!recoveryPaused)||now<nextCheck)return;
     }
     nextCheck=now+500;
     busy=true;
@@ -819,7 +836,7 @@ static void shutdownStudio(){
     faceLive::shutdown();
     furlive::shutdown();
     if(!undoAll())writeLog("FURVERTS: unresolved colour changes during shutdown");
-    cabin=busy=active=stopping=headSeen=canReturn=headAway=false;headGone=0;pending=0;hisOutfit=0;owner={};
+    cabin=busy=active=stopping=headSeen=canReturn=headAway=recoveryPaused=false;headGone=0;pending=0;hisOutfit=0;owner={};
 }
 static Suit queuedSuit;
 static furpack::Plan queuedPlan;
@@ -860,8 +877,16 @@ static void policeTick(){
 }
 #include "screen.h"
 // Kerosene's page keeps only the way in. The drawn screen is the whole editor.
+static void recoveryMenu(const KeroseneApiV1* a,void* c,KeroMenu page){
+    auto recovery=a->add_toggle(c,page,"Automatic recovery",
+        "Restore Jason's outfit if a suit part fails. Off leaves the partial look; use Take off suit to restore.",1,setAutoRecovery,nullptr);
+    if(!recovery){a->notify(c,"FURVERTS: automatic recovery option unavailable.");return;}
+    if(!KEROSENE_API_HAS(a,item_set_saved) || !a->item_set_saved || a->item_set_saved(c,recovery,1)!=KEROSENE_OK)
+        a->notify(c,"FURVERTS: automatic recovery setting could not be saved.");
+}
 static void studioMenu(const KeroseneApiV1* a,void* c,KeroMenu page){
     draft=applied=basic(0);slot=0;slotBusy=slotWear=false;nextCheck=0;furpack::reset();
+    autoRecovery=true;recoveryPaused=false;
     forgetLook();loadLook();startAutosave();loadHair();
     if(!KEROSENE_API_HAS(a,input_capture)){
         a->add_action(c,page,"FURVERTS needs Kerosene 0.14","Update Kerosene to use the drawn wardrobe editor.",
@@ -870,5 +895,6 @@ static void studioMenu(const KeroseneApiV1* a,void* c,KeroMenu page){
     }
     a->add_action(c,page,"Open FURVERTS","Suits, expressions, colours, face paint and fur strands. Opens when you close this menu.",
         [](void*){screen::show();},nullptr);
+    recoveryMenu(a,c,page);
     if(screen::hotkey && KEROSENE_API_HAS(a,add_hotkey_row))a->add_hotkey_row(c,page,screen::hotkey);
 }

@@ -1004,6 +1004,51 @@ int main(){
         puts("PASS - equip failure diagnostics distinguish key, streaming, wear and confirmation failures");
     }
     {
+        static KeroToggleFn callback=nullptr;
+        static int saved=0,notices=0;
+        KeroseneApiV1 api{};api.size=sizeof api;
+        api.add_toggle=[](void*,KeroMenu,const char* name,const char*,int32_t initial,KeroToggleFn fn,void*)->KeroItem{
+            assert(!strcmp(name,"Automatic recovery")&&initial==1);callback=fn;return 7;
+        };
+        api.item_set_saved=[](void*,KeroItem item,int32_t on)->int32_t{assert(item==7&&on==1);saved++;return KEROSENE_OK;};
+        api.notify=[](void*,const char*){notices++;};
+        recoveryMenu(&api,nullptr,1);
+        assert(saved==1&&!notices&&callback);
+        callback(nullptr,0);assert(!autoRecovery);
+
+        enabled=true;draft=basic(0);draft.parts[0].rows[0]=57;
+        rejectItem=kMascot[0].item;pending=31;studioWorker(nullptr);
+        assert(recoveryPaused&&!active&&!stopping&&g_outfitSaved&&!pending);
+        auto count=wears;studioWorker(nullptr);
+        assert(recoveryPaused&&!stopping&&g_outfitSaved&&wears==count);
+        rejectItem=0;stopStudio();assert(stopping&&!recoveryPaused);studioWorker(nullptr);
+        assert(!active&&!stopping&&!g_outfitSaved);
+
+        draft=basic(0);pending=31;studioWorker(nullptr);assert(active);
+        draft.parts[0].rows[0]=57;rejectItem=kMascot[0].item;pending=1;studioWorker(nullptr);
+        assert(active&&recoveryPaused&&!stopping&&g_outfitSaved);
+        count=wears;studioWorker(nullptr);assert(recoveryPaused&&wears==count);
+        rejectItem=0;callback(nullptr,1);assert(autoRecovery&&stopping&&!recoveryPaused);
+        studioWorker(nullptr);assert(!active&&!stopping&&!g_outfitSaved);
+
+        draft=basic(0);draft.parts[0].rows[0]=57;rejectItem=kMascot[0].item;pending=31;studioWorker(nullptr);
+        assert(stopping&&!recoveryPaused&&g_outfitSaved);
+        rejectItem=0;studioWorker(nullptr);assert(!stopping&&!g_outfitSaved);
+
+        callback(nullptr,0);draft=basic(0);draft.parts[0].rows[0]=57;
+        rejectItem=kMascot[0].item;pending=31;studioWorker(nullptr);assert(recoveryPaused&&g_outfitSaved);
+        version=0;studioWorker(nullptr);assert(stopping&&!recoveryPaused);
+        version=kExpectedBuild;rejectItem=0;studioWorker(nullptr);assert(!stopping&&!g_outfitSaved);
+
+        draft=basic(0);draft.parts[0].rows[0]=57;rejectItem=kMascot[0].item;pending=31;
+        onWait=[]{if(!stopping)stopStudio();};studioWorker(nullptr);onWait=nullptr;
+        assert(stopping&&!recoveryPaused&&g_outfitSaved);
+        rejectItem=0;studioWorker(nullptr);assert(!stopping&&!g_outfitSaved);
+        callback(nullptr,1);
+        draft=applied=basic(0);enabled=false;pending=0;owner={};canReturn=headAway=false;wears=0;strips=0;
+        puts("PASS - saved recovery option, paused failures, manual restore and re-enabling recovery");
+    }
+    {
         std::vector<WornComp> street;
         assert(addStreetLayers(street,"=00000001:7C50AD43,=00000002:B7174333,=00000003:917311A8",0)==3);
         assert(street.size()==2&&street[0].item==2&&street[1].item==3);
