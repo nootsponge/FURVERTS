@@ -191,6 +191,7 @@ Find your problem here first.
 | "Setup did not finish: the game folder was not found" | Make a text file called `game-folder.txt` in `%LOCALAPPDATA%\VODKA\plugins\Kerosene\addons\furverts`. Put the folder that has `game_scarlett_master.exe` in it on the first line, save, and restart |
 | "Setup did not finish: the files are not the expected ones" | Another mod has changed your game's own files, or the game is damaged. Repair or reinstall it, then start again |
 | "Colours missing" in the colour list | Setup didn't finish. Start the game again and read the message it shows |
+| A suit part fails and the outfit is restored | Reproduce it once, then find the `Wear failed:` warning in `ViceHook.log`. Include that line when asking for help |
 | Face paint doesn't show | Restart the game once. Set Whole-head tint to Stock. Leave **Texture cache** empty in the launcher. Check that `vise-textures.asi` is in the `plugins` folder |
 | The game still shows the old face | Pick the colour again a little away from other people in the same suit |
 | "Another mod owns the target" or colours aren't saved | Another mod replaces the same textures. Remove one of the two |
@@ -224,7 +225,7 @@ Find your problem here first.
 
 **Can I turn that off?** No, it's part of the mod.
 
-**Does it write logs?** No.
+**Does it write logs?** Suit-part failures are reported through Kerosene to `ViceHook.log`; no separate FURVERTS log is written in normal builds.
 
 **Can I share my look?** Copy a `wardrobe-1.fur` to `wardrobe-4.fur` file from `%LOCALAPPDATA%\VODKA\plugins\Kerosene\addons\furverts` and have the other person put it in the same folder on their PC. The number is the slot.
 

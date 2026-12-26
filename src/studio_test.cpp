@@ -7,6 +7,8 @@
 #include "types.h"
 struct VhPad {WORD buttons;BYTE leftTrigger,rightTrigger;};
 static unsigned version=1794606036,wears=0,strips=0,rejectItem=0;
+static bool assetResident=true,refuseWear=false,unconfirmedWear=false;
+static std::string equipLog;
 static uint8_t ped[256],model[640],meta[512],blocks[2][120],items[5][88],keys[5][48],worn[5][128];
 alignas(8) static uint8_t slots[5][104],replacement[104];
 static uint64_t rendered[5];
@@ -36,6 +38,8 @@ static void removeTestPiece(unsigned item);
 static void gameDresses(int i,uint32_t item,uint32_t cat);
 static unsigned simCount=5;static uint8_t simHair[128];static uint8_t simTint[128];static bool hairStuck=false; // a sixth piece: his hair
 static BOOL simulateWear(uint64_t lo,uint64_t hi){
+    if(refuseWear)return FALSE;
+    if(unconfirmedWear && uint32_t(lo)==0x6DF7E091)return TRUE;
     if(realStrip&&uint32_t(lo)==0x4BBE8720){gameDresses(0,0x4BBE8720,0x768BC00A);boxerWears++;return TRUE;}
     if(realStrip&&uint32_t(lo)==0xF1C72AB8){gameDresses(0,0xF1C72AB8,0x1D4C528A);wears++;return TRUE;}
     if(realStrip&&uint32_t(lo)==0xF2180BBE){gameDresses(3,0xF2180BBE,0xD7C6BADD);wears++;return TRUE;}
@@ -944,7 +948,8 @@ int main(){
     g_ready=true;
     g_resolveEntity=[](const uint64_t*){return uint64_t(ped);};
     g_getMetaPed=[](uint32_t){return uint64_t(meta);};
-    g_isResident=[](const uint8_t*){return true;};
+    g_isResident=[](const uint8_t*){return assetResident;};
+    g_requestAsset=[](uint8_t*,const uint8_t*,uint32_t,const float*,const void*,const void*){};
     g_removeCats=[](uint64_t,const void* list,void*,uint8_t){++strips;if(realStrip)stripTest(list);};
     g_buildKey=[](uint8_t* k,uint32_t id,uint32_t,uint32_t pack){
         if(id==rejectItem || (!pack && id==kMascot[3].item))return;
@@ -972,6 +977,31 @@ int main(){
         *(uint64_t*)material(i)=0x1500+i;
         liveTint(i)=packedTint(id.stock);
         g_buildKey(keys[i],p.item,0,p.pack);
+    }
+    {
+        KeroseneApiV1 api{};api.size=sizeof api;
+        api.log=[](void*,int32_t level,const char* msg){assert(level==KEROSENE_LOG_WARNING);equipLog=msg;};
+        g_api=&api;owner={1,2};
+        Part body=basic(0).parts[0];bool skipped=false;
+        rejectItem=kMascot[0].item;equipLog.clear();
+        assert(!equip(0,body,skipped,true));
+        assert(equipLog.find("stage=key unresolved after 3000ms")!=std::string::npos);
+        assert(equipLog.find("item=6DF7E091 pack=44E21C90")!=std::string::npos);
+        rejectItem=0;assetResident=false;equipLog.clear();
+        assert(!equip(0,body,skipped,true));
+        assert(equipLog.find("stage=asset not resident after 5000ms")!=std::string::npos);
+        assetResident=true;refuseWear=true;equipLog.clear();
+        assert(!equip(0,body,skipped,true));
+        assert(equipLog.find("stage=wear call failed or faulted")!=std::string::npos);
+        refuseWear=false;unconfirmedWear=true;memset(worn[0]+80,0,8);equipLog.clear();
+        assert(!equip(0,body,skipped,true));
+        assert(equipLog.find("stage=worn piece not confirmed after 20 polls")!=std::string::npos);
+        assert(equipLog.find("wornCount=5")!=std::string::npos);
+        memcpy(worn[0]+80,&kMascot[0].item,4);memcpy(worn[0]+84,&identity[0][0].category,4);
+        unconfirmedWear=false;equipLog.clear();
+        assert(equip(0,body,skipped,true)&&equipLog.empty());
+        g_api=nullptr;owner={};wears=0;strips=0;
+        puts("PASS - equip failure diagnostics distinguish key, streaming, wear and confirmation failures");
     }
     {
         std::vector<WornComp> street;

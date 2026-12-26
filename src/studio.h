@@ -321,8 +321,28 @@ static bool wornNow(uint32_t item,uint32_t cat=0){
     for(int j=0;j<n;j++)if(item?list[j].item==item:list[j].cat==cat)return true;
     return false;
 }
-static WornComp* rewear(int i,const Piece& p,const MKey& k,bool tinted){
-    if(!sameJason() || stopping)return nullptr;
+struct EquipDiagnostic {
+    const char* stage="unknown";
+    MKey key{};
+    int wornCount=-2;
+    uint32_t observedItem=0,observedPack=0;
+    int observedHasKey=-1;
+};
+static bool equipFailed(int i,const Part& part,const Piece& p,bool force,const EquipDiagnostic& d){
+    char msg[400];
+    snprintf(msg,sizeof msg,
+        "Wear failed: part=%s stage=%s item=%08X pack=%08X key=%08X/%08X/%08X custom=%d force=%d enabled=%d stopping=%d kit=%d ready=%d builder=%d game=%u wornCount=%d observedItem=%08X observedPack=%08X observedHasKey=%d",
+        p.label,d.stage,p.item,p.pack,word(d.key.b),word(d.key.b+4),word(d.key.b+8),
+        int(custom(i,part)),int(force),int(enabled),int(stopping),int(!g_lookKey.empty()),
+        int(ready()),int(g_buildKey!=nullptr),getGameVersion(),d.wornCount,d.observedItem,d.observedPack,d.observedHasKey);
+    if(g_api && KEROSENE_API_HAS(g_api,log) && g_api->log)
+        g_api->log(g_api->context,KEROSENE_LOG_WARNING,msg);
+    writeLog(msg);
+    return false;
+}
+static WornComp* rewear(int i,const Piece& p,const MKey& k,bool tinted,EquipDiagnostic& d){
+    if(!sameJason()){d.stage="player changed before removal";return nullptr;}
+    if(stopping){d.stage="stopped before removal";return nullptr;}
     struct Boxers{ // off again on every way out, if the suit body did not already replace them
         bool on=false;
         ~Boxers(){
@@ -336,53 +356,75 @@ static WornComp* rewear(int i,const Piece& p,const MKey& k,bool tinted){
     if(bare)boxers.on=wearOnPlayer(under)!=FALSE;
     // Let the removal reach the renderer before wearing the same key.
     WAIT(80);
-    if(!sameJason() || stopping || !wearOnPlayer(k))return nullptr;
+    if(!sameJason()){d.stage="player changed after removal";return nullptr;}
+    if(stopping){d.stage="stopped after removal";return nullptr;}
+    if(!wearOnPlayer(k)){d.stage="wear call failed or faulted";return nullptr;}
     for(int t=0;t<20;t++){
         WAIT(tinted && !t?250:100);
-        if(!sameJason() || stopping)return nullptr;
+        if(!sameJason()){d.stage="player changed while confirming wear";return nullptr;}
+        if(stopping){d.stage="stopped while confirming wear";return nullptr;}
         if(auto* w=currentPiece(i,p))return w;
+    }
+    d.stage="worn piece not confirmed after 20 polls";
+    static WornComp seen[kMaxComps];
+    d.wornCount=readWorn(seen,kMaxComps);
+    for(int j=0;j<d.wornCount;j++)if(seen[j].cat==identity[0][i].category){
+        d.observedItem=seen[j].item;d.observedPack=seen[j].pack();d.observedHasKey=int(seen[j].hasKey);break;
     }
     return nullptr;
 }
 // force: the part's strands changed in memory, so wear it again even when it is already on.
 static bool equip(int i,Part& part,bool& colourSkipped,bool force=false){
     const auto p=wornPiece(i,part);
+    EquipDiagnostic diagnostic;
     // The player may have spawned in this exact costume. Never stream,
     // strip or queue a second wear for a matching unchanged stock piece.
     if(!force&&!custom(i,part)&&!backups[i].active&&!stopping&&sameJason()){
         auto* w=currentPiece(i,p);
         if(w && w->pack()==p.pack)return true;
     }
-    MKey k;
-    if(!waitKnown(p.item,p.pack,k,3000)||!waitLoaded(k,5000)||!sameJason()||stopping)return false;
-    if(!undoColour(i))return false;
-    if(!custom(i,part))return rewear(i,p,k,false)!=nullptr;
-    if(!enabled)return false;
+    auto& k=diagnostic.key;
+    if(!waitKnown(p.item,p.pack,k,3000)){diagnostic.stage="key unresolved after 3000ms";return equipFailed(i,part,p,force,diagnostic);}
+    if(!waitLoaded(k,5000)){diagnostic.stage="asset not resident after 5000ms";return equipFailed(i,part,p,force,diagnostic);}
+    if(!sameJason()){diagnostic.stage="player changed after streaming";return equipFailed(i,part,p,force,diagnostic);}
+    if(stopping){diagnostic.stage="stopped after streaming";return equipFailed(i,part,p,force,diagnostic);}
+    if(!undoColour(i)){diagnostic.stage="previous colour restore failed";return equipFailed(i,part,p,force,diagnostic);}
+    if(!custom(i,part)){
+        if(rewear(i,p,k,false,diagnostic))return true;
+        return equipFailed(i,part,p,force,diagnostic);
+    }
+    if(!enabled){diagnostic.stage="colour editing disabled";return equipFailed(i,part,p,force,diagnostic);}
     // A preset can change source and colour together. Resolve the new item
     // on Jason first so we never edit the outgoing component's material.
     auto* worn=currentPiece(i,p);
-    if(!worn)worn=rewear(i,p,k,false);
+    if(!worn)worn=rewear(i,p,k,false,diagnostic);
     for(int attempt=0;worn && attempt<2;attempt++){
-        if(!enabled || stopping || !sameJason())return false;
+        if(!enabled){diagnostic.stage="colour editing disabled during tint";return equipFailed(i,part,p,force,diagnostic);}
+        if(stopping){diagnostic.stage="stopped during tint";return equipFailed(i,part,p,force,diagnostic);}
+        if(!sameJason()){diagnostic.stage="player changed during tint";return equipFailed(i,part,p,force,diagnostic);}
         if(!tint(i,part.source,*worn,selected(i,part))){
             char msg[128];
             snprintf(msg,sizeof msg,"Tint refused for %08X. Could not validate writable worn material.",p.item);
             writeLog(msg);break;
         }
-        worn=rewear(i,p,k,true);
+        worn=rewear(i,p,k,true,diagnostic);
         if(worn && colourStillApplied(i,*worn)){
             traceColour(backups[i].material,backups[i].custom,"verified on worn material");
             return true;
         }
-        if(!undoColour(i))return false;
+        if(!undoColour(i)){diagnostic.stage="tint restore failed";return equipFailed(i,part,p,force,diagnostic);}
         if(worn && !attempt)writeLog("Tint cache changed on wear. Retrying on current material.");
     }
-    if(!worn || stopping || !enabled || !sameJason())return false;
+    if(!worn)return equipFailed(i,part,p,force,diagnostic);
+    if(stopping){diagnostic.stage="stopped after tint";return equipFailed(i,part,p,force,diagnostic);}
+    if(!enabled){diagnostic.stage="colour editing disabled after tint";return equipFailed(i,part,p,force,diagnostic);}
+    if(!sameJason()){diagnostic.stage="player changed after tint";return equipFailed(i,part,p,force,diagnostic);}
     // Keep the working suit if a material cannot be edited. Retain the
     // user's draft, but do not let the lock retry an unsupported tint.
     resetPart(part,i);
     colourSkipped=true;
-    return rewear(i,p,k,false)!=nullptr;
+    if(rewear(i,p,k,false,diagnostic))return true;
+    return equipFailed(i,part,p,force,diagnostic);
 }
 // Run only in the wardrobe job. Changing expression alone keeps the same diffuse.
 // Briefly wear a palette head so the game can drop the painted head's streamed levels.
