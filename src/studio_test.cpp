@@ -905,6 +905,13 @@ static void testPolice(){
     puts("PASS - police: every outfit they saw stays known until the search ends, unseen ones hide him, bad data ignored");
 }
 int main(){
+    assert(isVodkaHost(L"vodka.exe"));
+    assert(isVodkaHost(L"VODKA.EXE"));
+    assert(isVodkaHost(L"vodka-continued.exe"));
+    assert(isVodkaHost(L"VODKA-CONTINUED.EXE"));
+    assert(!isVodkaHost(L"vodka-continued.exe.bak"));
+    assert(!isVodkaHost(L"other.exe"));
+    assert(!isVodkaHost(L""));
     g_ready=true;
     g_resolveEntity=[](const uint64_t*){return uint64_t(ped);};
     g_getMetaPed=[](uint32_t){return uint64_t(meta);};

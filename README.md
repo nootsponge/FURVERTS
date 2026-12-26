@@ -45,6 +45,8 @@ A live fursuit editor for Jason in Grand Theft Auto VI story mode. Put on the Ma
 
 Install those first and check that Kerosene's menu opens in the game. FURVERTS is a Kerosene addon and doesn't run without it.
 
+This source also recognizes `vodka-continued.exe` when VODKA Continued uses the same folder layout. Compatibility with VODKA Continued and Proton has not been verified.
+
 ## Install
 
 1. Close the game.

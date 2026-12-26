@@ -154,13 +154,13 @@ static bool askSmallCache(const wchar_t* folder){
     return painted&&SetEnvironmentVariableW(L"LARP_KEPT_MIPS_MB",L"0");
 }
 #ifndef FURRY_SIM
-static wchar_t hostFolder[1024]; // set only inside vodka.exe
+static wchar_t hostFolder[1024]; // set only inside a supported VODKA host
 static const struct AtLoad{
     AtLoad(){
         wchar_t path[1024]{};
         DWORD n=GetModuleFileNameW(nullptr,path,1024);
         auto* cut=n&&n<1024?wcsrchr(path,L'\\'):nullptr;
-        if(!cut||_wcsicmp(cut+1,L"vodka.exe"))return;
+        if(!cut||!isVodkaHost(cut+1))return;
         *cut=0;
         wchar_t self[1024]{};HMODULE me=nullptr;
         if(GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,(LPCWSTR)&askSmallCache,&me))

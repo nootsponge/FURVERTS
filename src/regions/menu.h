@@ -37,7 +37,7 @@ static void run(void* arg){
         if(!n||n>=_countof(path)||!g_logDir[0]||!ready())throw "Unsupported host";
         Path host(path),data=fs::u8path(g_logDir);
         auto base=host.parent_path();
-        if(_wcsicmp(host.filename().c_str(),L"vodka.exe")||
+        if(!isVodkaHost(host.filename().c_str())||
             !fs::equivalent(data,base/"plugins/Kerosene/addons/furverts"))throw "Check VODKA plugin folder";
         if(mode>=2){
             auto state=loadState(data/"regions-v1.dat");

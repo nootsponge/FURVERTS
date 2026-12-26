@@ -16,6 +16,7 @@
 #include <vector>
 #include <string>
 #include <windows.h>
+#include "host.h"
 
 // ============================================================
 // Piece data

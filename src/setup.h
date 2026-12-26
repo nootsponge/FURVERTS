@@ -147,7 +147,7 @@ static bool firstStart(const std::wstring& base,const wchar_t* command){
 static DWORD WINAPI firstStartThread(void*){
     wchar_t path[1024]{};const DWORD n=GetModuleFileNameW(nullptr,path,1024);
     auto* cut=n&&n<1024?wcsrchr(path,L'\\'):nullptr;
-    if(cut&&!_wcsicmp(cut+1,L"vodka.exe")){*cut=0;firstStart(path,GetCommandLineW());}
+    if(cut&&isVodkaHost(cut+1)){*cut=0;firstStart(path,GetCommandLineW());}
     return 0;
 }
 static void beforeFaces(){ // from vise_plugin_init, which runs on VISE's own thread; ours only has a larger stack
